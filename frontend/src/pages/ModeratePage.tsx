@@ -2,7 +2,6 @@ import { AlertTriangle } from 'lucide-react'
 import type { ModerationResult } from '../types/moderation'
 import { ModerationForm } from '../components/ModerationForm'
 import { ModerationResultCard } from '../components/ModerationResultCard'
-import { PipelineVisualizer } from '../components/PipelineVisualizer'
 
 const errorLabels: Record<string, string> = {
   backend_offline: 'Backend offline',
@@ -17,7 +16,6 @@ const errorLabels: Record<string, string> = {
 export function ModeratePage({
   maxChars,
   busy,
-  pipelineStep,
   result,
   error,
   onSubmit,
@@ -51,7 +49,6 @@ export function ModeratePage({
                 {busy ? 'Running' : result ? 'Complete' : 'Ready'}
               </span>
             </div>
-            <PipelineVisualizer activeStep={pipelineStep} running={busy} />
           </section>
 
           {error && (

@@ -226,7 +226,11 @@ def moderate_text(text: str) -> dict[str, Any]:
         return fallback()
     except OllamaError as exc:
         _set_ollama_status("offline")
-        LOGGER.error("moderation_unavailable channel=direct error_type=%s", type(exc).__name__)
+        LOGGER.error(
+            "moderation_unavailable channel=direct error_type=%s error=%s",
+            type(exc).__name__,
+            exc,
+        )
         return fallback()
     except (ModelResponseError, ValueError) as exc:
         _set_ollama_status("error")
