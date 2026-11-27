@@ -5,6 +5,8 @@ This server is for local development only. Production uses API Gateway via templ
 
 from __future__ import annotations
 
+from dotenv import load_dotenv
+
 import argparse
 import json
 import os
@@ -17,6 +19,10 @@ from types import SimpleNamespace
 
 LAMBDA_DIR = Path(__file__).resolve().parents[1] / "lambda-functions" / "analysis-lambda"
 sys.path.insert(0, str(LAMBDA_DIR))
+
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
 
 import index  # noqa: E402
 
@@ -84,9 +90,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8787)
     args = parser.parse_args()
 
-    os.environ.setdefault("OLLAMA_URL", "http://localhost:11434/api/chat")
-    os.environ.setdefault("OLLAMA_MODEL", "llama3.1:8b")
-    os.environ.setdefault("OLLAMA_AUTH_MODE", "none")
+    os.environ.setdefault("OPENAI_MODEL", "omni-moderation-latest")
     os.environ.setdefault("EVENT_BUS_NAME", "")
     os.environ.setdefault("PUBLISH_HTTP_EVENTS", "false")
     os.environ.setdefault("API_ALLOWED_ORIGIN", "http://localhost:5173")

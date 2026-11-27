@@ -17,7 +17,7 @@ import boto3
 
 from moderation import FALLBACK_REASON, ModelResponseError, fallback as safe_fallback
 from moderation import normalize as normalize_result
-from ollama_client import OllamaError, call_ollama as request_ollama
+from openai_moderation_client import call_openai_moderation
 
 
 LOGGER = logging.getLogger(__name__)
@@ -29,8 +29,8 @@ SUPPORTED_EXTENSIONS = {".txt", ".json", ".csv"}
 
 _api_key_cache: str | None = None
 _clients: dict[str, Any] = {}
-_last_ollama_status = "unknown"
-_last_ollama_checked_at: str | None = None
+_last_model_status = "unknown"
+_last_model_checked_at = None
 
 
 class BadEventError(ValueError):
@@ -180,20 +180,9 @@ def extract_text(bucket: str, key: str) -> str:
     return text[:max_chars]
 
 
-def call_ollama(text: str) -> dict[str, Any]:
-    """Call the configured Ollama endpoint using the cached secret."""
-    try:
-        timeout_seconds = float(os.environ.get("OLLAMA_TIMEOUT_SECONDS", "15"))
-    except ValueError:
-        timeout_seconds = 15.0
-    return request_ollama(
-        text,
-        url=os.environ.get("OLLAMA_URL", "https://ollama.com/api/chat"),
-        model=os.environ.get("OLLAMA_MODEL", "llama3.1:8b"),
-        api_key=get_api_key(),
-        timeout_seconds=max(0.1, timeout_seconds),
-    )
-
+def call_openai(text: str) -> dict[str, Any]:
+    """Call the OpenAI Moderation API."""
+    return call_openai_moderation(text)
 
 def fallback(reason: str = FALLBACK_REASON) -> dict[str, Any]:
     return safe_fallback(reason)
@@ -203,42 +192,37 @@ def normalize(raw_response: Any) -> dict[str, Any]:
     return normalize_result(raw_response, _threshold())
 
 
-def _set_ollama_status(status: str) -> None:
-    global _last_ollama_status, _last_ollama_checked_at
-    _last_ollama_status = status
-    _last_ollama_checked_at = datetime.now(timezone.utc).isoformat()
+def _set_model_status(status: str) -> None:
+    global _last_model_status, _last_model_checked_at
+    _last_model_status = status
+    _last_model_checked_at = datetime.now(timezone.utc).isoformat()
 
 
 def moderate_text(text: str) -> dict[str, Any]:
-    """Moderate bounded text using the same model and normalization path for every transport."""
+    """Moderate bounded text using OpenAI and the shared ILA policy rules."""
     try:
-        raw = call_ollama(text)
+        raw = call_openai(text)
         result = normalize(raw)
-        _set_ollama_status("online")
+
+        _set_model_status("online")
+
         LOGGER.info(
             "moderation_completed channel=direct decision=%s severity=%s confidence=%.3f",
-            result["decision"], result["severity"], result["confidence"],
+            result["decision"],
+            result["severity"],
+            result["confidence"],
         )
+
         return result
-    except SecretRetrievalError as exc:
-        _set_ollama_status("misconfigured")
-        LOGGER.error("moderation_unavailable channel=direct error_type=%s", type(exc).__name__)
-        return fallback()
-    except OllamaError as exc:
-        _set_ollama_status("offline")
+
+    except (ModelResponseError, ValueError, RuntimeError) as exc:
+        _set_model_status("error")
+
         LOGGER.error(
-            "moderation_unavailable channel=direct error_type=%s error=%s",
+            "moderation_unavailable channel=direct error_type=%s",
             type(exc).__name__,
-            exc,
         )
-        return fallback()
-    except (ModelResponseError, ValueError) as exc:
-        _set_ollama_status("error")
-        LOGGER.error("moderation_invalid_response channel=direct error_type=%s", type(exc).__name__)
-        return fallback()
-    except Exception as exc:
-        _set_ollama_status("error")
-        LOGGER.exception("moderation_unexpected_error channel=direct error_type=%s", type(exc).__name__)
+
         return fallback()
 
 
